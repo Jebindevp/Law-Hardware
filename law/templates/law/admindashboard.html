@@ -3,6 +3,7 @@
 {% block title %}Admin Dashboard & Business Analytics - {{ shop_name }}{% endblock %}
 
 {% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <style>
     /* =========================================================
        ZAM ZAM HARDWARE & PLUMBING - EXECUTIVE ADMIN DASHBOARD
@@ -774,6 +775,99 @@
         width: 12px;
         height: 12px;
         border-radius: 4px;
+    }
+
+    /* =========================================================
+       EXECUTIVE 3-CHART ANALYTICS DECK (YEARLY, PRODUCTS, STOCK)
+       ========================================================= */
+    .charts-deck-grid {
+        display: grid;
+        grid-template-columns: 1.35fr 1.15fr 1fr;
+        gap: 18px;
+        margin-bottom: 24px;
+    }
+    .chart-glass-card {
+        background: #ffffff;
+        border: 1.5px solid #e2e8f0;
+        border-radius: 18px;
+        padding: 20px 22px;
+        box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
+        display: flex;
+        flex-direction: column;
+        transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, outline-color 0.2s ease;
+        outline: 1.5px solid transparent;
+        outline-offset: 2px;
+        position: relative;
+        overflow: hidden;
+    }
+    .chart-glass-card::before {
+        content: "";
+        position: absolute;
+        top: 0; left: 0; right: 0;
+        height: 3px;
+        background: linear-gradient(90deg, #0284c7, #38bdf8, #10b981);
+    }
+    .chart-glass-card:hover {
+        transform: translateY(-3px);
+        border-color: #38bdf8;
+        outline: 1.5px solid rgba(56, 189, 248, 0.55);
+        box-shadow: 0 14px 28px rgba(2, 132, 199, 0.12);
+    }
+    .chart-card-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 14px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid #f1f5f9;
+    }
+    .chart-card-title {
+        font-size: 14.5px;
+        font-weight: 800;
+        color: #0f172a;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+    }
+    .chart-canvas-wrap {
+        position: relative;
+        height: 255px;
+        width: 100%;
+    }
+    .chart-mode-pills {
+        display: inline-flex;
+        background: #f1f5f9;
+        padding: 3px;
+        border-radius: 8px;
+        border: 1px solid #cbd5e1;
+        gap: 3px;
+    }
+    .chart-mode-btn {
+        background: transparent;
+        border: none;
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 800;
+        color: #475569;
+        cursor: pointer;
+        transition: all 0.15s;
+    }
+    .chart-mode-btn.active {
+        background: #0f172a;
+        color: #ffffff;
+    }
+    @media (max-width: 1200px) {
+        .charts-deck-grid {
+            grid-template-columns: 1fr 1fr;
+        }
+    }
+    @media (max-width: 768px) {
+        .charts-deck-grid {
+            grid-template-columns: 1fr;
+        }
     }
 
     /* =========================================================
@@ -1644,6 +1738,60 @@
             {% endif %}
         </div>
         {% endwith %}
+    </div>
+
+    <!-- Executive 3-Chart Visual Analytics Deck (Yearly Sales, Top Products, Stock Health) -->
+    <div class="charts-deck-grid">
+        <!-- 1. Multi-Period Sales Amount Chart (Daily, Weekly, Monthly, Yearly) -->
+        <div class="chart-glass-card">
+            <div class="chart-card-head">
+                <div class="chart-card-title">
+                    <span>📈</span>
+                    <span id="salesChartTitle">Sales Amount Chart</span>
+                    <span class="status-pill pill-blue" id="salesChartBadge">₹{{ daily_sales|floatformat:2 }}</span>
+                </div>
+                <div class="chart-mode-pills">
+                    <button type="button" class="chart-mode-btn active" id="btnSalesDaily" onclick="switchSalesChartPeriod('daily')">Daily</button>
+                    <button type="button" class="chart-mode-btn" id="btnSalesWeekly" onclick="switchSalesChartPeriod('weekly')">Weekly</button>
+                    <button type="button" class="chart-mode-btn" id="btnSalesMonthly" onclick="switchSalesChartPeriod('monthly')">Monthly</button>
+                    <button type="button" class="chart-mode-btn" id="btnSalesYearly" onclick="switchSalesChartPeriod('yearly')">Yearly</button>
+                </div>
+            </div>
+            <div class="chart-canvas-wrap">
+                <canvas id="yearlySalesChart"></canvas>
+            </div>
+        </div>
+
+        <!-- 2. Product Sales Chart -->
+        <div class="chart-glass-card">
+            <div class="chart-card-head">
+                <div class="chart-card-title">
+                    <span>🏆</span>
+                    <span>Top Products Sales Chart</span>
+                </div>
+                <span class="status-pill pill-green">Top Selling</span>
+            </div>
+            <div class="chart-canvas-wrap">
+                <canvas id="productSalesChart"></canvas>
+            </div>
+        </div>
+
+        <!-- 3. Stock Health & Category Valuation Chart -->
+        <div class="chart-glass-card">
+            <div class="chart-card-head">
+                <div class="chart-card-title">
+                    <span>📦</span>
+                    <span>Stock Chart</span>
+                </div>
+                <div class="chart-mode-pills">
+                    <button type="button" class="chart-mode-btn active" id="btnStockModeHealth" onclick="switchStockChartMode('health')">Health</button>
+                    <button type="button" class="chart-mode-btn" id="btnStockModeCat" onclick="switchStockChartMode('category')">Categories</button>
+                </div>
+            </div>
+            <div class="chart-canvas-wrap">
+                <canvas id="stockStatusChart"></canvas>
+            </div>
+        </div>
     </div>
 
     <!-- 2-Column Analytics Overview: Payment Breakdown & Settlement Health -->
@@ -4552,6 +4700,214 @@
             };
         }
     }
+
+    // =========================================================
+    // EXECUTIVE CHARTS INITIALIZATION (YEARLY, PRODUCTS, STOCK)
+    // =========================================================
+    const yearlyChartData = {{ yearly_chart_json|safe|default:'{"labels":[],"totals":[],"counts":[]}' }};
+    const productChartData = {{ product_chart_json|safe|default:'{"labels":[],"revenues":[],"quantities":[]}' }};
+    const stockChartData = {{ stock_chart_json|safe|default:'{"health_labels":[],"health_counts":[],"cat_labels":[],"cat_values":[]}' }};
+    let salesChartInstance = null;
+    let stockChartInstance = null;
+
+    function renderSalesChart(period) {
+        if (typeof Chart === 'undefined') return;
+        const yCtx = document.getElementById('yearlySalesChart');
+        if (!yCtx) return;
+
+        const periodData = yearlyChartData[period] || {
+            labels: yearlyChartData.labels || [],
+            totals: yearlyChartData.totals || [],
+            summary: 0
+        };
+
+        const titleMap = {
+            daily: 'Daily Amount (Last 14 Days)',
+            weekly: 'Weekly Amount (Last 8 Weeks)',
+            monthly: `Monthly Amount (${yearlyChartData.year || ''})`,
+            yearly: 'Yearly Amount (5-Year Trend)'
+        };
+        const titleEl = document.getElementById('salesChartTitle');
+        const badgeEl = document.getElementById('salesChartBadge');
+        if (titleEl) titleEl.textContent = titleMap[period] || 'Sales Amount Chart';
+        if (badgeEl) badgeEl.textContent = '₹' + Number(periodData.summary || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+        if (salesChartInstance) {
+            salesChartInstance.destroy();
+        }
+
+        const ctx2d = yCtx.getContext('2d');
+        const grad = ctx2d.createLinearGradient(0, 0, 0, 240);
+        grad.addColorStop(0, 'rgba(2, 132, 199, 0.92)');
+        grad.addColorStop(1, 'rgba(56, 189, 248, 0.25)');
+
+        salesChartInstance = new Chart(yCtx, {
+            type: 'bar',
+            data: {
+                labels: periodData.labels || [],
+                datasets: [{
+                    label: 'Sales Amount (₹)',
+                    data: periodData.totals || [],
+                    backgroundColor: grad,
+                    borderColor: '#0284c7',
+                    borderWidth: 1.5,
+                    borderRadius: 6,
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: ctx => ` ₹${Number(ctx.parsed.y || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                        }
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        grid: { color: '#f1f5f9' },
+                        ticks: {
+                            font: { size: 11, weight: '600' },
+                            callback: v => '₹' + v
+                        }
+                    },
+                    x: {
+                        grid: { display: false },
+                        ticks: { font: { size: 11, weight: '700' } }
+                    }
+                }
+            }
+        });
+    }
+
+    function switchSalesChartPeriod(period) {
+        const btns = {
+            daily: document.getElementById('btnSalesDaily'),
+            weekly: document.getElementById('btnSalesWeekly'),
+            monthly: document.getElementById('btnSalesMonthly'),
+            yearly: document.getElementById('btnSalesYearly'),
+        };
+        Object.keys(btns).forEach(k => {
+            if (btns[k]) btns[k].classList.toggle('active', k === period);
+        });
+        renderSalesChart(period);
+    }
+
+    function initDashboardCharts() {
+        if (typeof Chart === 'undefined') return;
+
+        // 1. Multi-Period Sales Amount Chart (default: Daily)
+        renderSalesChart('daily');
+
+        // 2. Top Products Sales Horizontal Bar Chart
+        const pCtx = document.getElementById('productSalesChart');
+        if (pCtx) {
+            new Chart(pCtx, {
+                type: 'bar',
+                data: {
+                    labels: (productChartData.labels && productChartData.labels.length) ? productChartData.labels : ['No Sales Yet'],
+                    datasets: [{
+                        label: 'Sales Revenue (₹)',
+                        data: (productChartData.revenues && productChartData.revenues.length) ? productChartData.revenues : [0],
+                        backgroundColor: [
+                            '#0284c7', '#0ea5e9', '#10b981', '#14b8a6',
+                            '#6366f1', '#8b5cf6', '#f59e0b', '#ec4899'
+                        ],
+                        borderRadius: 6,
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: ctx => ` ₹${Number(ctx.parsed.x || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            beginAtZero: true,
+                            grid: { color: '#f1f5f9' },
+                            ticks: { font: { size: 10.5 }, callback: v => '₹' + v }
+                        },
+                        y: {
+                            grid: { display: false },
+                            ticks: { font: { size: 11, weight: '700' } }
+                        }
+                    }
+                }
+            });
+        }
+
+        // 3. Stock Health Doughnut Chart
+        renderStockChart('health');
+    }
+
+    function renderStockChart(mode) {
+        if (typeof Chart === 'undefined') return;
+        const sCtx = document.getElementById('stockStatusChart');
+        if (!sCtx) return;
+
+        if (stockChartInstance) {
+            stockChartInstance.destroy();
+        }
+
+        const isHealth = (mode === 'health');
+        const labels = isHealth ? (stockChartData.health_labels || []) : (stockChartData.cat_labels || []);
+        const dataVals = isHealth ? (stockChartData.health_counts || []) : (stockChartData.cat_values || []);
+        const colors = isHealth
+            ? ['#10b981', '#f59e0b', '#ef4444']
+            : ['#0284c7', '#10b981', '#8b5cf6', '#f59e0b', '#ec4899', '#06b6d4'];
+
+        stockChartInstance = new Chart(sCtx, {
+            type: 'doughnut',
+            data: {
+                labels: labels.length ? labels : ['No Data'],
+                datasets: [{
+                    data: dataVals.length ? dataVals : [1],
+                    backgroundColor: colors,
+                    borderWidth: 2,
+                    borderColor: '#ffffff',
+                    hoverOffset: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '62%',
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: { boxWidth: 11, padding: 10, font: { size: 11, weight: '700' } }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: ctx => isHealth
+                                ? ` ${ctx.label}: ${ctx.parsed} products`
+                                : ` ${ctx.label}: ₹${Number(ctx.parsed || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    function switchStockChartMode(mode) {
+        const bHealth = document.getElementById('btnStockModeHealth');
+        const bCat = document.getElementById('btnStockModeCat');
+        if (bHealth) bHealth.classList.toggle('active', mode === 'health');
+        if (bCat) bCat.classList.toggle('active', mode === 'category');
+        renderStockChart(mode);
+    }
+
+    document.addEventListener('DOMContentLoaded', initDashboardCharts);
 </script>
 {% endblock %}
 

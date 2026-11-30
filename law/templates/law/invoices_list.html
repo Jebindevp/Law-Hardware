@@ -3,6 +3,7 @@
 {% block title %}Invoices & Billing Cards - {{ shop_name }}{% endblock %}
 
 {% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <style>
     /* ==========================================================================
        INVOICES & BILLING CARDS — MODERN RESPONSIVE DESIGN SYSTEM
@@ -444,13 +445,158 @@
         flex-direction: column;
         justify-content: space-between;
         position: relative;
-        transition: all 0.2s ease;
+        transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, outline-color 0.2s ease;
+        outline: 1.5px solid transparent;
+        outline-offset: 2px;
+        overflow: hidden;
+    }
+
+    .bill-card::before {
+        content: "";
+        position: absolute;
+        top: 0; left: 0; right: 0;
+        height: 3px;
+        background: linear-gradient(90deg, #0284c7, #38bdf8, #10b981);
+        opacity: 0;
+        transition: opacity 0.2s ease;
     }
 
     .bill-card:hover {
         transform: translateY(-3px);
-        border-color: #38bdf8;
-        box-shadow: 0 12px 26px rgba(15, 23, 42, 0.09);
+        border-color: #0284c7;
+        outline: 1.5px solid rgba(56, 189, 248, 0.65);
+        box-shadow: 0 12px 26px rgba(2, 132, 199, 0.12);
+    }
+
+    .bill-card:hover::before {
+        opacity: 1;
+    }
+
+    /* Invoice Sales Chart Card (Daily, Weekly, Monthly, Yearly) */
+    .inv-chart-card {
+        background: #ffffff;
+        border: 1.5px solid #e2e8f0;
+        border-radius: 16px;
+        padding: 18px 22px;
+        margin-bottom: 20px;
+        box-shadow: 0 6px 20px rgba(15, 23, 42, 0.04);
+        position: relative;
+        overflow: hidden;
+    }
+    .inv-chart-card::before {
+        content: "";
+        position: absolute;
+        top: 0; left: 0; right: 0;
+        height: 3px;
+        background: linear-gradient(90deg, #0284c7, #38bdf8, #10b981);
+    }
+    .inv-chart-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 14px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid #f1f5f9;
+    }
+    .inv-chart-title {
+        font-size: 15px;
+        font-weight: 800;
+        color: #0f172a;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+    .inv-chart-badge {
+        background: #e0f2fe;
+        color: #0369a1;
+        border: 1px solid #bae6fd;
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 800;
+        font-family: 'JetBrains Mono', monospace;
+    }
+    .inv-chart-pills {
+        display: inline-flex;
+        background: #f1f5f9;
+        padding: 3px;
+        border-radius: 9px;
+        border: 1px solid #cbd5e1;
+        gap: 4px;
+    }
+    .inv-chart-btn {
+        background: transparent;
+        border: none;
+        padding: 6px 12px;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 800;
+        color: #475569;
+        cursor: pointer;
+        transition: all 0.15s;
+    }
+    .inv-chart-btn.active {
+        background: #0f172a;
+        color: #ffffff;
+    }
+    .inv-chart-canvas-wrap {
+        position: relative;
+        height: 230px;
+        width: 100%;
+    }
+
+    /* Page-Wise Pagination Bar (15 per page) */
+    .inv-pagination-bar {
+        margin-top: 22px;
+        background: #ffffff;
+        border: 1.5px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 14px 18px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+    }
+    .inv-page-info {
+        font-size: 13px;
+        font-weight: 700;
+        color: #475569;
+    }
+    .inv-page-links {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+    }
+    .inv-page-btn {
+        padding: 7px 13px;
+        border-radius: 8px;
+        border: 1.5px solid #cbd5e1;
+        background: #f8fafc;
+        color: #0f172a;
+        font-size: 12.5px;
+        font-weight: 800;
+        text-decoration: none;
+        transition: all 0.15s;
+    }
+    .inv-page-btn:hover {
+        background: #e0f2fe;
+        border-color: #0284c7;
+        color: #0284c7;
+    }
+    .inv-page-btn.active {
+        background: #0f172a;
+        color: #ffffff;
+        border-color: #0f172a;
+    }
+    .inv-page-btn.disabled {
+        opacity: 0.45;
+        pointer-events: none;
     }
 
     .bill-card.selected-card {
@@ -1450,6 +1596,26 @@
     </div>
 </div>
 
+<!-- Invoice Sales Chart (Daily, Weekly, Monthly, Yearly) -->
+<div class="inv-chart-card">
+    <div class="inv-chart-head">
+        <div class="inv-chart-title">
+            <span>📈</span>
+            <span id="invSalesChartTitle">Daily Amount (Last 14 Days)</span>
+            <span class="inv-chart-badge" id="invSalesChartBadge">₹{{ daily_sales|default:0|floatformat:2 }}</span>
+        </div>
+        <div class="inv-chart-pills">
+            <button type="button" class="inv-chart-btn active" id="btnInvChartDaily" onclick="switchInvoiceChartPeriod('daily')">Daily</button>
+            <button type="button" class="inv-chart-btn" id="btnInvChartWeekly" onclick="switchInvoiceChartPeriod('weekly')">Weekly</button>
+            <button type="button" class="inv-chart-btn" id="btnInvChartMonthly" onclick="switchInvoiceChartPeriod('monthly')">Monthly</button>
+            <button type="button" class="inv-chart-btn" id="btnInvChartYearly" onclick="switchInvoiceChartPeriod('yearly')">Yearly</button>
+        </div>
+    </div>
+    <div class="inv-chart-canvas-wrap">
+        <canvas id="invoiceSalesChart"></canvas>
+    </div>
+</div>
+
 <!-- 5-Tier Payment Status Filter Bar -->
 <div class="status-filter-bar">
     <button type="button" class="status-filter-btn active" onclick="filterByPaymentStatus('ALL', this)">
@@ -1806,6 +1972,40 @@
         </tbody>
     </table>
 </div>
+
+<!-- Page-Wise Pagination Bar (15 Invoices Per Page) -->
+{% if page_obj and page_obj.paginator.num_pages > 1 %}
+<div class="inv-pagination-bar">
+    <div class="inv-page-info">
+        Showing <strong>{{ page_obj.start_index }}–{{ page_obj.end_index }}</strong> of <strong>{{ page_obj.paginator.count }}</strong> invoices (15 per page)
+    </div>
+    <div class="inv-page-links">
+        {% if page_obj.has_previous %}
+        <a href="?page=1" class="inv-page-btn">« First</a>
+        <a href="?page={{ page_obj.previous_page_number }}" class="inv-page-btn">‹ Prev</a>
+        {% else %}
+        <span class="inv-page-btn disabled">« First</span>
+        <span class="inv-page-btn disabled">‹ Prev</span>
+        {% endif %}
+
+        {% for num in page_obj.paginator.page_range %}
+            {% if num == page_obj.number %}
+            <span class="inv-page-btn active">{{ num }}</span>
+            {% elif num >= page_obj.number|add:'-2' and num <= page_obj.number|add:'2' %}
+            <a href="?page={{ num }}" class="inv-page-btn">{{ num }}</a>
+            {% endif %}
+        {% endfor %}
+
+        {% if page_obj.has_next %}
+        <a href="?page={{ page_obj.next_page_number }}" class="inv-page-btn">Next ›</a>
+        <a href="?page={{ page_obj.paginator.num_pages }}" class="inv-page-btn">Last »</a>
+        {% else %}
+        <span class="inv-page-btn disabled">Next ›</span>
+        <span class="inv-page-btn disabled">Last »</span>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
 
 <!-- ======================================================== -->
 <!-- MODAL: CATEGORY-WISE CLICK PRODUCT BILL GENERATOR MODAL -->
@@ -3432,6 +3632,92 @@
             closeInvoiceModal();
             closeCategoryBillModal();
         }
+    });
+
+    // ========================================================
+    // INVOICE SALES CHART (DAILY, WEEKLY, MONTHLY, YEARLY)
+    // ========================================================
+    const invSalesChartData = {{ sales_chart_json|safe }};
+    let invSalesChartInstance = null;
+
+    function renderInvoiceSalesChart(period) {
+        if (typeof Chart === 'undefined') return;
+        const canvas = document.getElementById('invoiceSalesChart');
+        if (!canvas) return;
+
+        const pData = invSalesChartData[period] || { labels: [], totals: [], summary: 0 };
+        const titles = {
+            daily: 'Daily Amount (Last 14 Days)',
+            weekly: 'Weekly Amount (Last 8 Weeks)',
+            monthly: `Monthly Amount (${invSalesChartData.year || ''})`,
+            yearly: 'Yearly Amount (5-Year Trend)'
+        };
+        const titleEl = document.getElementById('invSalesChartTitle');
+        const badgeEl = document.getElementById('invSalesChartBadge');
+        if (titleEl) titleEl.textContent = titles[period] || 'Sales Amount Chart';
+        if (badgeEl) badgeEl.textContent = '₹' + Number(pData.summary || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+        if (invSalesChartInstance) invSalesChartInstance.destroy();
+
+        const ctx = canvas.getContext('2d');
+        const grad = ctx.createLinearGradient(0, 0, 0, 220);
+        grad.addColorStop(0, 'rgba(2, 132, 199, 0.92)');
+        grad.addColorStop(1, 'rgba(56, 189, 248, 0.22)');
+
+        invSalesChartInstance = new Chart(canvas, {
+            type: 'bar',
+            data: {
+                labels: pData.labels || [],
+                datasets: [{
+                    label: 'Sales Amount (₹)',
+                    data: pData.totals || [],
+                    backgroundColor: grad,
+                    borderColor: '#0284c7',
+                    borderWidth: 1.5,
+                    borderRadius: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: c => ` ₹${Number(c.parsed.y || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                        }
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        grid: { color: '#f1f5f9' },
+                        ticks: { font: { size: 11, weight: '600' }, callback: v => '₹' + v }
+                    },
+                    x: {
+                        grid: { display: false },
+                        ticks: { font: { size: 11, weight: '700' } }
+                    }
+                }
+            }
+        });
+    }
+
+    function switchInvoiceChartPeriod(period) {
+        const btns = {
+            daily: document.getElementById('btnInvChartDaily'),
+            weekly: document.getElementById('btnInvChartWeekly'),
+            monthly: document.getElementById('btnInvChartMonthly'),
+            yearly: document.getElementById('btnInvChartYearly')
+        };
+        Object.keys(btns).forEach(k => {
+            if (btns[k]) btns[k].classList.toggle('active', k === period);
+        });
+        renderInvoiceSalesChart(period);
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        renderInvoiceSalesChart('daily');
     });
 </script>
 {% endblock %}

@@ -2,6 +2,7 @@ import json
 import re
 from datetime import timedelta
 from django.shortcuts import render, get_object_or_404, redirect
+from django.core.paginator import Paginator
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.db import transaction
@@ -226,9 +227,62 @@ def invoices_list(request):
     down_50_count = bills.filter(payment_status='DOWN_50_PAID').count()
     no_paid_count = bills.filter(payment_status='NO_PAID').count()
 
+    # Sales Amount Chart Data (Daily, Weekly, Monthly, Yearly)
+    today = timezone.now().date()
+    start_of_week = today - timedelta(days=today.weekday())
+    date_totals_map = {}
+    for b in bills:
+        if b.created_at:
+            d_str = b.created_at.date().isoformat()
+            date_totals_map[d_str] = date_totals_map.get(d_str, 0.0) + float(b.grand_total or 0)
+
+    daily_labels, daily_totals = [], []
+    for i in range(13, -1, -1):
+        d = today - timedelta(days=i)
+        daily_labels.append(d.strftime('%d %b'))
+        daily_totals.append(round(date_totals_map.get(d.isoformat(), 0.0), 2))
+    daily_sales_sum = round(date_totals_map.get(today.isoformat(), 0.0), 2)
+
+    weekly_labels, weekly_totals = [], []
+    for w in range(7, -1, -1):
+        wk_start = start_of_week - timedelta(weeks=w)
+        wk_end = wk_start + timedelta(days=6)
+        wk_sum = sum(float(b.grand_total or 0) for b in bills if b.created_at and wk_start <= b.created_at.date() <= wk_end)
+        weekly_labels.append(wk_start.strftime('%d %b'))
+        weekly_totals.append(round(wk_sum, 2))
+    weekly_sales_sum = weekly_totals[-1] if weekly_totals else 0.0
+
+    month_names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+    monthly_totals = [0.0] * 12
+    for b in bills:
+        if b.created_at and b.created_at.year == today.year:
+            monthly_totals[b.created_at.month - 1] += float(b.grand_total or 0)
+    monthly_sales_sum = round(monthly_totals[today.month - 1], 2)
+
+    year_totals_map = {yr: 0.0 for yr in range(today.year - 4, today.year + 1)}
+    for b in bills:
+        if b.created_at:
+            yr = b.created_at.year
+            year_totals_map[yr] = year_totals_map.get(yr, 0.0) + float(b.grand_total or 0)
+    sorted_years = sorted(year_totals_map.keys())
+    yearly_sales_sum = round(year_totals_map.get(today.year, 0.0), 2)
+
+    sales_chart_json = json.dumps({
+        'year': today.year,
+        'daily': {'labels': daily_labels, 'totals': daily_totals, 'summary': daily_sales_sum},
+        'weekly': {'labels': weekly_labels, 'totals': weekly_totals, 'summary': weekly_sales_sum},
+        'monthly': {'labels': month_names, 'totals': [round(v, 2) for v in monthly_totals], 'summary': monthly_sales_sum},
+        'yearly': {'labels': [str(y) for y in sorted_years], 'totals': [round(year_totals_map[y], 2) for y in sorted_years], 'summary': yearly_sales_sum},
+    })
+
+    # Page-wise Pagination: 15 invoices per page
+    paginator = Paginator(bills, 15)
+    page_number = request.GET.get('page')
+    page_obj = paginator.get_page(page_number)
+
     # Pre-serialize bills data for clean json_script rendering (eliminates raw template tags in script blocks)
     bills_dict = {}
-    for b in bills:
+    for b in page_obj:
         bills_dict[str(b.id)] = {
             'id': b.id,
             'bill_number': b.bill_number,
@@ -275,7 +329,10 @@ def invoices_list(request):
         'shop_phone': "+91 98765 43210",
         'shop_address': "Building No. 5/139/1, Mulagumoodu Junction, Colchal Road, Dist. Kanyakumari, Tamil Nadu - 629167",
         'gstin': "33CGSPC1805K1ZG",
-        'bills': bills,
+        'bills': page_obj,
+        'page_obj': page_obj,
+        'sales_chart_json': sales_chart_json,
+        'daily_sales': daily_sales_sum,
         'bills_dict': bills_dict,
         'products': products,
         'categories': categories,
@@ -1009,6 +1066,80 @@ def admin_dashboard(request):
         calendar_sales_data[d_str]['total'] += float(b.grand_total or 0)
     calendar_sales_json = json.dumps(calendar_sales_data)
 
+    # 13. Multi-Period Sales Amount Chart Data (Daily, Weekly, Monthly, Yearly)
+    # Daily: Last 14 days
+    daily_labels = []
+    daily_totals = []
+    for i in range(13, -1, -1):
+        d = today - timedelta(days=i)
+        d_str = d.isoformat()
+        daily_labels.append(d.strftime('%d %b'))
+        daily_totals.append(round(calendar_sales_data.get(d_str, {}).get('total', 0.0), 2))
+
+    # Weekly: Last 8 weeks (Mon-Sun)
+    weekly_labels = []
+    weekly_totals = []
+    for w in range(7, -1, -1):
+        wk_start = start_of_week - timedelta(weeks=w)
+        wk_end = wk_start + timedelta(days=6)
+        wk_sum = sum(
+            float(b.grand_total or 0)
+            for b in bills
+            if wk_start <= b.created_at.date() <= wk_end
+        )
+        weekly_labels.append(wk_start.strftime('%d %b'))
+        weekly_totals.append(round(wk_sum, 2))
+
+    # Monthly: Jan-Dec for current year
+    month_names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+    yearly_monthly_totals = [0.0] * 12
+    yearly_monthly_counts = [0] * 12
+    for b in yearly_bills:
+        m_idx = b.created_at.month - 1
+        if 0 <= m_idx < 12:
+            yearly_monthly_totals[m_idx] += float(b.grand_total or 0)
+            yearly_monthly_counts[m_idx] += 1
+
+    # Yearly: Last 5 years (or all years present)
+    year_totals_map = {}
+    for yr in range(today.year - 4, today.year + 1):
+        year_totals_map[yr] = 0.0
+    for b in bills:
+        yr = b.created_at.year
+        year_totals_map[yr] = year_totals_map.get(yr, 0.0) + float(b.grand_total or 0)
+    sorted_years = sorted(year_totals_map.keys())
+
+    yearly_chart_json = json.dumps({
+        'year': today.year,
+        'labels': month_names,
+        'totals': [round(v, 2) for v in yearly_monthly_totals],
+        'counts': yearly_monthly_counts,
+        'daily': {'labels': daily_labels, 'totals': daily_totals, 'summary': round(daily_sales, 2)},
+        'weekly': {'labels': weekly_labels, 'totals': weekly_totals, 'summary': round(weekly_sales, 2)},
+        'monthly': {'labels': month_names, 'totals': [round(v, 2) for v in yearly_monthly_totals], 'summary': round(monthly_sales, 2)},
+        'yearly': {'labels': [str(y) for y in sorted_years], 'totals': [round(year_totals_map[y], 2) for y in sorted_years], 'summary': round(yearly_sales, 2)},
+    })
+
+    # 14. Top Product Sales Chart Data (from BillItem)
+    prod_sales_map = {}
+    for b in bills:
+        for it in b.items.all():
+            pname = (it.product_name or 'Item').strip()
+            if pname not in prod_sales_map:
+                prod_sales_map[pname] = {'name': pname, 'revenue': 0.0, 'qty': 0.0}
+            prod_sales_map[pname]['revenue'] += float(it.total or 0)
+            prod_sales_map[pname]['qty'] += float(it.quantity or 0)
+    top_products_sorted = sorted(prod_sales_map.values(), key=lambda x: -x['revenue'])[:8]
+    product_chart_json = json.dumps({
+        'labels': [p['name'][:22] for p in top_products_sorted],
+        'revenues': [round(p['revenue'], 2) for p in top_products_sorted],
+        'quantities': [round(p['qty'], 2) for p in top_products_sorted],
+    })
+
+    # 15. Stock Health Chart Data (category_analytics added below)
+    healthy_stock_count = sum(1 for p in products if (p.quantity or 0) > 10)
+    low_only_count = sum(1 for p in products if 0 < (p.quantity or 0) <= 10)
+
     # Payment status counts
     completed_paid_count = bills.filter(payment_status='COMPLETED_PAID').count()
     high_80_count = bills.filter(payment_status='HIGH_80_PAID').count()
@@ -1030,6 +1161,13 @@ def admin_dashboard(request):
             'stock_units': cat_units,
             'total_value': round(cat_val, 2),
         })
+
+    stock_chart_json = json.dumps({
+        'health_labels': ['Healthy (>10)', 'Low Stock (1-10)', 'Out of Stock (0)'],
+        'health_counts': [healthy_stock_count, low_only_count, out_of_stock_count],
+        'cat_labels': [c['name'][:18] for c in category_analytics[:6]],
+        'cat_values': [c['total_value'] for c in category_analytics[:6]],
+    })
 
     # Brand analytics
     brand_analytics = []
@@ -1101,6 +1239,9 @@ def admin_dashboard(request):
         'featured_offers': featured_offers,
         'featured_offers_count': featured_offers_count,
         'calendar_sales_json': calendar_sales_json,
+        'yearly_chart_json': yearly_chart_json,
+        'product_chart_json': product_chart_json,
+        'stock_chart_json': stock_chart_json,
     }
     return render(request, 'law/admindashboard.html', context)
 
